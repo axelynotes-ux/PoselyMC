@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>PoselyMC by CubeID Studios</title>
+<style>
+:root{--bg:#1d2026;--panel:#272b33;--line:#3a404b;--btn:#30353f;--text:#dbe0e8;--dim:#8d96a5;--cyan:#2ec5d9}
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+body{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden;background:var(--bg);color:var(--text);font:13px system-ui,sans-serif;padding-bottom:env(safe-area-inset-bottom)}
+button,select,input{font:inherit;color:inherit;background:var(--btn);border:1px solid var(--line);border-radius:4px;min-height:32px;padding:4px 10px}
+button{cursor:pointer;touch-action:manipulation}
+button:disabled,input:disabled{opacity:.35}
+button.on{border-color:var(--cyan);color:var(--cyan)}
+button.primary{background:var(--cyan);border-color:var(--cyan);color:#06272d;font-weight:600}
+header,nav{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 8px;background:var(--panel);border-bottom:1px solid var(--line)}
+.logo{margin-right:auto;line-height:1.15;font-size:16px;font-weight:700}
+.logo i{font-style:normal;color:var(--cyan)}
+.logo small{display:block;color:var(--dim);font-size:10px;font-weight:400}
+main{flex:1;display:flex;min-height:0}
+aside{width:230px;flex:none;overflow:auto;padding:8px;background:var(--panel)}
+#left{border-right:1px solid var(--line)}
+#right{border-left:1px solid var(--line)}
+aside>button{width:100%;margin-top:10px}
+#view{flex:1;position:relative;min-width:0;min-height:0}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.bar{position:absolute;left:8px;right:8px;display:flex;flex-wrap:wrap;gap:4px;z-index:1;pointer-events:none}
+.bar button{pointer-events:auto}
+.bar small{width:100%;color:var(--dim)}
+#msg{position:absolute;top:35%;left:8%;right:8%;z-index:2;padding:12px;text-align:center;background:var(--panel);border:1px solid var(--cyan);border-radius:6px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:8px}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+.g3 label{display:flex;align-items:center;gap:3px;color:#f2707a}
+.g3 label:nth-child(2){color:#82d272}
+.g3 label:nth-child(3){color:#66a3f7}
+.g3 input{width:100%;min-width:0;padding:4px;color:var(--text)}
+h3{font-size:13px;overflow-wrap:anywhere}
+h4{font-size:12px;color:var(--dim);margin:12px 0 4px}
+#bones{display:flex;flex-direction:column;gap:2px;color:var(--dim)}
+#bones button{text-align:left;background:none;border-color:transparent}
+#bones button.on{background:#2ec5d922;border-color:var(--cyan)}
+dialog{margin:auto;width:min(320px,92vw);padding:16px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px}
+dialog::backdrop{background:#000a}
+dialog label{display:grid;gap:4px;margin:10px 0}
+dialog label.chk{display:flex;align-items:center;gap:8px}
+nav{display:none;border:0;border-top:1px solid var(--line)}
+@media(max-width:1000px){aside{width:190px}}
+@media(max-width:760px){
+ main{flex-direction:column}
+ #view{order:-1}
+ aside{display:none;width:100%;flex:0 0 42%;border:0!important;border-top:1px solid var(--line)!important}
+ aside.open{display:block}
+ nav{display:flex}
+ nav button{flex:1}
+ button,select,input{min-height:40px}
+}
+</style>
+</head>
+<body>
+<header>
+ <div class="logo">Posely<i>MC</i><small>CubeID Studios</small></div>
+ <select id="ver" aria-label="Versi model"><option value="v1">Model V1</option><option value="v2">Model V2</option></select>
+ <button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>↶</button>
+ <button id="redo" title="Redo (Ctrl+Y)" aria-label="Redo" disabled>↷</button>
+ <button id="open" class="primary">Export PNG</button>
+</header>
+<main>
+ <aside id="left">
+  <div class="g2"><button data-tab="pose" class="on">Pose</button><button data-tab="face">Wajah</button></div>
+  <div id="presets" class="g2" hidden></div>
+  <div id="bones"></div>
+  <button id="resetAll">Reset Pose</button>
+ </aside>
+ <section id="view">
+  <div class="bar" style="top:8px"><button data-mode="translate" class="on">✥ Move</button><button data-mode="rotate">⟳ Rotate</button><button data-mode="scale">⤢ Scale</button></div>
+  <div class="bar" style="bottom:8px"><small>Seret: putar. Scroll/cubit: zoom. Klik kanan/dua jari: geser.</small><button data-cam="front">Depan</button><button data-cam="side">Samping</button><button data-cam="back">Belakang</button><button data-cam="home">Reset kamera</button></div>
+  <p id="msg">Memuat model…</p>
+ </section>
+ <aside id="right"><h3 id="name">Pilih bagian tubuh</h3><div id="props"></div><button id="resetBone" disabled>Reset Bone</button></aside>
+</main>
+<nav><button data-panel="left">Bagian &amp; wajah</button><button data-panel="right">Properti</button></nav>
+<dialog id="dlg">
+ <form method="dialog">
+  <h3>Export PNG</h3>
+  <label>Resolusi (sisi terpanjang, px)<select id="res"><option>1024</option><option selected>2048</option><option>4096</option></select></label>
+  <label>Sudut kamera<select id="angle"><option value="now">Tampilan saat ini</option><option value="home">Tiga perempat</option><option value="front">Depan</option><option value="side">Samping</option><option value="back">Belakang</option></select></label>
+  <label class="chk"><input type="checkbox" id="clear" checked> Latar transparan</label>
+  <label>Warna latar (jika tidak transparan)<input type="color" id="color" value="#2ec5d9"></label>
+  <div class="g2"><button value="">Batal</button><button value="ok" class="primary">Simpan PNG</button></div>
+ </form>
+</dialog>
+
+<script>
+setTimeout(()=>{if(!window.ready)document.getElementById('msg').textContent='Aplikasi gagal dijalankan. Periksa koneksi internet (Three.js dimuat dari CDN) dan dukungan WebGL.'},15000);
+</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {TransformControls} from 'three/addons/controls/TransformControls.js';
+
+const ASSETS={v1:['./eyes_v1.geo.json','./Manechin.png'],v2:['./eyes_v2.geo.json','./ManechinV2.png']};
+const FACE=/eye|pupil|iris|brow|mata|alis|mouth/i;
+// [tinggi alis, miring alis (+ = ujung dalam turun), tinggi mata, ukuran pupil, geser pupil, tambahan alis kanan]
+const PRESETS={Normal:[0,0,1,1,0,0],Happy:[.4,-6,.6,1,0,0],Sad:[0,-18,.85,1,0,0],Angry:[-.3,20,.75,.85,0,0],Surprised:[1,0,1.3,.7,0,0],Sleepy:[-.4,-4,.35,1,0,0],Confused:[-.2,0,1,1,0,1],Smug:[0,8,.55,1,.4,.7]};
+const DIRS={home:[-.45,.25,-1],front:[0,0,-1],side:[1,0,0],back:[0,0,1]};
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
+const rad=THREE.MathUtils.degToRad, deg=THREE.MathUtils.radToDeg;
+const msg=t=>{$('#msg').textContent=t;$('#msg').hidden=!t};
+const view=$('#view'), dlg=$('#dlg');
+let root=null, bones=[], sel=null, tab='pose', hist=[], hi=0, token=0, current='v1', alphaAt;
+
+/* ---------- Scene ---------- */
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+const el=renderer.domElement;
+view.prepend(el);
+const scene=new THREE.Scene(), camera=new THREE.PerspectiveCamera(35,1,.5,2000);
+const sun=new THREE.DirectionalLight(0xffffff,.8);
+sun.position.set(2,4,-5);
+const grid=new THREE.GridHelper(64,16,0x5b6472,0x3a414d);
+scene.add(new THREE.AmbientLight(0xffffff,2.5),sun,grid);
+const orbit=new OrbitControls(camera,el);
+const gizmo=new TransformControls(camera,el);
+gizmo.setSpace('local');
+gizmo.setSize(matchMedia('(pointer:coarse)').matches?1.2:.9);
+scene.add(gizmo);
+
+function resize(){
+ const w=view.clientWidth,h=view.clientHeight;
+ if(!w||!h)return;
+ renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+ renderer.setSize(w,h,false);
+ camera.aspect=w/h;camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(view);
+resize();
+renderer.setAnimationLoop(()=>renderer.render(scene,camera));
+
+/* ---------- Model (format geometry Bedrock) ---------- */
+function cubeUV(c){
+ const [w,h,d]=c.size.map(n=>Math.floor(n+1e-6));
+ if(Array.isArray(c.uv)){
+  let r=[[0,d,d,h],[d+w,d,d,h],[d+w,d,-w,-d],[d+2*w,0,-w,d],[2*d+w,d,w,h],[d,d,w,h]];
+  if(c.mirror){r=r.map(([x,y,a,b])=>[x+a,y,-a,b]);[r[0],r[1]]=[r[1],r[0]]}
+  return r.map(([x,y,a,b])=>[c.uv[0]+x,c.uv[1]+y,c.uv[0]+x+a,c.uv[1]+y+b]);
+ }
+ return ['east','west','up','down','south','north'].map((n,i)=>{
+  const f=c.uv?.[n];
+  if(!f)return null;
+  const [u,v]=f.uv,[a,b]=f.uv_size||[1,1];
+  return i===2||i===3?[u+a,v+b,u,v]:[u,v,u+a,v+b];
+ });
+}
+
+function build(json,tex){
+ const geo=json['minecraft:geometry']?.[0]||json[Object.keys(json).find(k=>k.startsWith('geometry.'))];
+ if(!geo?.bones)throw new Error('format geometry tidak dikenali');
+ const tw=geo.description?.texture_width||geo.texturewidth||64;
+ const th=geo.description?.texture_height||geo.textureheight||64;
+ tex.magFilter=tex.minFilter=THREE.NearestFilter;
+ tex.generateMipmaps=false;
+ tex.colorSpace=THREE.SRGBColorSpace;
+
+ const cv=document.createElement('canvas');
+ cv.width=tex.image.width;cv.height=tex.image.height;
+ const ctx=cv.getContext('2d',{willReadFrequently:true});
+ ctx.drawImage(tex.image,0,0);
+ const pickAlpha=uv=>ctx.getImageData(Math.min(uv.x*cv.width|0,cv.width-1),Math.min((1-uv.y)*cv.height|0,cv.height-1),1,1).data[3];
+
+ const map=new Map(), group=new THREE.Group();
+ for(const d of geo.bones){
+  const b=new THREE.Group(), p=d.pivot||[0,0,0];
+  b.name=d.name;b.rotation.order='ZYX';
+  b.userData={d,pivot:V(-p[0],p[1],p[2])};
+  map.set(d.name.toLowerCase(),b);
+ }
+ const all=[...map.values()];
+ for(const b of all){
+  const {d,pivot}=b.userData, parent=map.get(d.parent?.toLowerCase());
+  const r=d.rotation||d.bind_pose_rotation||[0,0,0];
+  b.position.copy(pivot);
+  if(parent)b.position.sub(parent.userData.pivot);
+  b.rotation.set(rad(-r[0]),rad(-r[1]),rad(r[2]));
+  (parent||group).add(b);
+ }
+ for(const b of all){
+  const u=b.userData,{d,pivot}=u;
+  u.face=false;u.depth=-1;
+  for(let n=b;n!==group;n=n.parent){u.face=u.face||FACE.test(n.name);u.depth++}
+  const layer=u.face?(/pupil|iris/i.test(b.name)?3:1):0;
+  for(const c of d.cubes||[]){
+   const inf=c.inflate??d.inflate??0,[sx,sy,sz]=c.size,[ox,oy,oz]=c.origin;
+   const g=new THREE.BoxGeometry(sx+2*inf,sy+2*inf,sz+2*inf), uv=g.attributes.uv;
+   const rects=cubeUV({...c,mirror:c.mirror??d.mirror});
+   rects.forEach((q,f)=>q&&[[0,1],[2,1],[0,3],[2,3]].forEach(([x,y],i)=>uv.setXY(f*4+i,q[x]/tw,1-q[y]/th)));
+   g.setIndex([...g.index.array].filter((_,i)=>rects[i/6|0]));
+   const mat=new THREE.MeshLambertMaterial({map:tex,alphaTest:.1,side:c.size.includes(0)?THREE.FrontSide:THREE.DoubleSide,
+    polygonOffset:layer>0,polygonOffsetFactor:-layer,polygonOffsetUnits:-4*layer});
+   const center=V(-(ox+sx/2),oy+sy/2,oz+sz/2);
+   const cp=c.pivot?V(-c.pivot[0],c.pivot[1],c.pivot[2]):center;
+   const r=c.rotation||[0,0,0], holder=new THREE.Group(), mesh=new THREE.Mesh(g,mat);
+   holder.position.copy(cp).sub(pivot);
+   holder.rotation.set(rad(-r[0]),rad(-r[1]),rad(r[2]),'ZYX');
+   mesh.position.copy(center).sub(cp);
+   mesh.userData.bone=b;
+   holder.add(mesh);b.add(holder);
+  }
+ }
+ group.updateMatrixWorld(true);
+ for(const b of all){
+  const u=b.userData, box=new THREE.Box3();
+  b.children.filter(o=>!o.userData.d).forEach(o=>box.expandByObject(o));
+  u.own=!box.isEmpty();
+  const world=u.own?box.getCenter(V()):b.getWorldPosition(V());
+  u.side=Math.abs(world.x)<.2?0:Math.sign(world.x);
+  u.c=u.own?b.worldToLocal(world):V();
+  u.base=get(b);
+ }
+ if(root){
+  gizmo.detach();scene.remove(root);
+  root.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.map.dispose();o.material.dispose()}});
+ }
+ root=group;bones=all;alphaAt=pickAlpha;
+ scene.add(root);
+ hist=[snap()];hi=0;
+ select(null);setTab(tab);
+}
+
+async function load(v){
+ const id=++token,[geoUrl,texUrl]=ASSETS[v];
+ msg(`Memuat model ${v.toUpperCase()}…`);
+ try{
+  const [json,tex]=await Promise.all([
+   fetch(geoUrl).then(r=>{if(!r.ok)throw new Error(`${geoUrl} (HTTP ${r.status})`);return r.json()}),
+   new THREE.TextureLoader().loadAsync(texUrl).catch(()=>{throw new Error(`${texUrl} tidak bisa dibuka`)})
+  ]);
+  if(id!==token)return;
+  const first=!root;
+  build(json,tex);current=v;msg('');
+  if(first)look('home');
+ }catch(e){
+  if(id!==token)return;
+  console.error(e);
+  $('#ver').value=current;
+  msg(`Gagal memuat model ${v.toUpperCase()}: ${e.message}. Pastikan file sefolder dengan index.html dan huruf besar/kecil namanya sama persis.`+(location.protocol==='file:'?' Buka lewat GitHub Pages atau server lokal, bukan file://.':''));
+ }
+}
+
+/* ---------- Transform, seleksi, riwayat ---------- */
+function get(b){return [...b.position.toArray(),b.rotation.x,b.rotation.y,b.rotation.z,...b.scale.toArray()]}
+function set(b,a){b.position.fromArray(a);b.rotation.set(a[3],a[4],a[5]);b.scale.fromArray(a,6)}
+function snap(){return JSON.stringify(bones.map(get))}
+function commit(){
+ if(!root)return;
+ const s=snap();
+ if(s!==hist[hi]){hist.length=hi+1;hist.push(s);if(hist.length>200)hist.shift();hi=hist.length-1}
+ refresh();
+}
+function go(step){
+ if(!hist[hi+step])return;
+ hi+=step;
+ JSON.parse(hist[hi]).forEach((a,i)=>set(bones[i],a));
+ refresh();
+}
+function refresh(){
+ $('#undo').disabled=hi<=0;
+ $('#redo').disabled=hi>=hist.length-1;
+ $$('#props input').forEach(inp=>{
+  if(!sel){inp.value='';return}
+  const k=inp.dataset.k,i=+inp.dataset.i,a='xyz'[i],base=sel.userData.base;
+  const n=k==='p'?sel.position[a]-base[i]:k==='r'?deg(sel.rotation[a]-base[3+i]):sel.scale[a];
+  inp.value=+n.toFixed(2);
+ });
+}
+function select(b){
+ sel=b;
+ if(b){
+  if(b.userData.face!==(tab==='face'))setTab(b.userData.face?'face':'pose');
+  gizmo.attach(b);
+ }else gizmo.detach();
+ $('#name').textContent=b?b.name:'Pilih bagian tubuh';
+ $$('#props input').forEach(i=>i.disabled=!b);
+ $('#resetBone').disabled=!b;
+ $$('#bones button').forEach(e=>e.classList.toggle('on',e.bone===b));
+ refresh();
+}
+function setTab(t){
+ tab=t;
+ const face=t==='face';
+ $$('[data-tab]').forEach(e=>e.classList.toggle('on',e.dataset.tab===t));
+ $('#presets').hidden=!face;
+ $('#resetAll').textContent=face?'Reset Wajah':'Reset Pose';
+ const items=bones.filter(b=>b.userData.face===face);
+ $('#bones').replaceChildren(...items.map(b=>{
+  const e=document.createElement('button');
+  e.textContent=b.name;e.bone=b;
+  e.className=b===sel?'on':'';
+  e.style.paddingLeft=8+b.userData.depth*10+'px';
+  e.onclick=()=>select(b);
+  return e;
+ }));
+ if(!items.length)$('#bones').textContent=face?'Geometry ini tidak punya bone wajah.':'Belum ada bone.';
+}
+const reset=face=>bones.forEach(b=>{if(b.userData.face===face)set(b,b.userData.base)});
+
+/* ---------- Ekspresi: ubah bone asli dari titik tengah cube-nya ---------- */
+function express(b,{x=0,y=0,rz=0,sx=1,sy=1}){
+ const u=b.userData;
+ set(b,u.base);
+ const before=u.c.clone().applyEuler(b.rotation);
+ b.rotation.z+=rz;b.scale.set(sx,sy,1);
+ b.position.add(before).sub(u.c.clone().multiply(b.scale).applyEuler(b.rotation));
+ b.position.x+=x;b.position.y+=y;
+}
+function pick(test){
+ const found=bones.filter(b=>b.userData.face&&test(b.name)), own=found.filter(b=>b.userData.own);
+ const list=own.length?own:found;
+ return list.filter(b=>{for(let n=b.parent;n;n=n.parent)if(list.includes(n))return false;return true});
+}
+function preset(name){
+ const [by,tilt,eye,pupil,px,right]=PRESETS[name];
+ reset(true);
+ pick(n=>/brow|alis/i.test(n)).forEach(b=>{const s=b.userData.side;express(b,{y:by+(s>0?right:0),rz:rad(tilt*s)})});
+ pick(n=>/eye|mata/i.test(n)&&!/brow|pupil|iris/i.test(n)).forEach(b=>express(b,{sx:Math.max(1,eye),sy:eye}));
+ pick(n=>/pupil|iris/i.test(n)).forEach(b=>express(b,{x:px,sx:pupil,sy:pupil}));
+ commit();
+}
+
+/* ---------- Kamera & export ---------- */
+function aim(cam,name){
+ const box=new THREE.Box3();
+ if(root)box.setFromObject(root);
+ if(box.isEmpty())box.set(V(-8,0,-8),V(8,32,8));
+ const s=box.getBoundingSphere(new THREE.Sphere());
+ const dist=s.radius/Math.sin(rad(cam.fov/2))/Math.min(1,cam.aspect*1.4);
+ cam.position.copy(V(...DIRS[name]).normalize().multiplyScalar(dist).add(s.center));
+ cam.lookAt(s.center);
+ return s.center;
+}
+function look(name){orbit.target.copy(aim(camera,name));orbit.update()}
+
+function exportPNG(){
+ const long=+$('#res').value, angle=$('#angle').value, cam=camera.clone();
+ let w=long,h=long;
+ if(angle==='now'){
+  if(cam.aspect>1)h=Math.round(long/cam.aspect);else w=Math.round(long*cam.aspect);
+ }else{cam.aspect=1;cam.updateProjectionMatrix();aim(cam,angle)}
+ grid.visible=gizmo.visible=false;
+ renderer.setPixelRatio(1);
+ renderer.setSize(w,h,false);
+ renderer.setClearColor($('#color').value,$('#clear').checked?0:1);
+ renderer.render(scene,cam);
+ el.toBlob(blob=>{
+  if(!blob)return msg('Export gagal. Coba resolusi yang lebih kecil.');
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download=`PoselyMC-${current}.png`;
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+ },'image/png');
+ renderer.setClearColor(0,0);
+ grid.visible=true;gizmo.visible=!!gizmo.object;
+ resize();
+}
+
+/* ---------- Input ---------- */
+$('#props').innerHTML=[['Position','p',.5],['Rotation (°)','r',5],['Scale','s',.1]].map(([title,k,step])=>
+ `<h4>${title}</h4><div class="g3">${[0,1,2].map(i=>`<label>${'XYZ'[i]}<input type="number" step="${step}" data-k="${k}" data-i="${i}" aria-label="${title} ${'XYZ'[i]}" disabled></label>`).join('')}</div>`).join('');
+$$('#props input').forEach(inp=>{
+ inp.oninput=()=>{
+  const n=parseFloat(inp.value);
+  if(!sel||!Number.isFinite(n))return;
+  const k=inp.dataset.k,i=+inp.dataset.i,a='xyz'[i],base=sel.userData.base;
+  if(k==='p')sel.position[a]=base[i]+n;
+  else if(k==='r')sel.rotation[a]=base[3+i]+rad(n);
+  else sel.scale[a]=n;
+ };
+ inp.onchange=commit;
+});
+$('#presets').append(...Object.keys(PRESETS).map(n=>{
+ const b=document.createElement('button');
+ b.textContent=n;b.onclick=()=>preset(n);
+ return b;
+}));
+
+gizmo.addEventListener('dragging-changed',e=>{orbit.enabled=!e.value;if(!e.value)commit()});
+gizmo.addEventListener('objectChange',refresh);
+
+let down=null;
+el.addEventListener('pointerdown',e=>down=e.isPrimary&&!gizmo.axis?[e.clientX,e.clientY]:null);
+el.addEventListener('pointerup',e=>{
+ if(!down||!root||Math.hypot(e.clientX-down[0],e.clientY-down[1])>6)return;
+ const r=el.getBoundingClientRect(), ray=new THREE.Raycaster();
+ ray.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2),camera);
+ const hit=ray.intersectObject(root,true).find(h=>alphaAt(h.uv)>20);
+ if(hit)select(hit.object.userData.bone);
+});
+
+$$('[data-tab]').forEach(b=>b.onclick=()=>{
+ setTab(b.dataset.tab);
+ if(sel&&sel.userData.face!==(tab==='face'))select(null);
+});
+$$('[data-mode]').forEach(b=>b.onclick=()=>{
+ gizmo.setMode(b.dataset.mode);
+ $$('[data-mode]').forEach(x=>x.classList.toggle('on',x===b));
+});
+$$('[data-cam]').forEach(b=>b.onclick=()=>look(b.dataset.cam));
+$$('[data-panel]').forEach(b=>b.onclick=()=>{
+ const panel=$('#'+b.dataset.panel), open=!panel.classList.contains('open');
+ $$('aside').forEach(a=>a.classList.remove('open'));
+ panel.classList.toggle('open',open);
+ $$('[data-panel]').forEach(x=>x.classList.toggle('on',open&&x===b));
+});
+$('#resetAll').onclick=()=>{reset(tab==='face');commit()};
+$('#resetBone').onclick=()=>{if(sel){set(sel,sel.userData.base);commit()}};
+$('#undo').onclick=()=>go(-1);
+$('#redo').onclick=()=>go(1);
+$('#ver').onchange=e=>load(e.target.value);
+$('#msg').onclick=()=>msg('');
+$('#open').onclick=()=>{if(root){dlg.returnValue='';dlg.showModal()}};
+dlg.onclose=()=>{if(dlg.returnValue==='ok')exportPNG()};
+addEventListener('keydown',e=>{
+ if(/INPUT|SELECT/.test(e.target.tagName)||dlg.open)return;
+ const k=e.key.toLowerCase();
+ if(e.ctrlKey||e.metaKey){
+  if(k==='z'||k==='y'){e.preventDefault();go(k==='y'||e.shiftKey?1:-1)}
+  return;
+ }
+ const mode={w:'translate',e:'rotate',r:'scale'}[k];
+ if(mode)$(`[data-mode=${mode}]`).click();
+});
+
+window.ready=true;
+$('#ver').value='v1';
+load('v1');
+</script>
+</body>
+</html>
